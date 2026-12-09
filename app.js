@@ -1,6 +1,12 @@
 'use strict';
 
 /* ══════════════════════════════════════
+   BOT CONFIGURATION
+══════════════════════════════════════ */
+const BOT_URL = 'https://t.me/dailyprize_bot';
+const BOT_START_URL = BOT_URL + '?start=site5';
+
+/* ══════════════════════════════════════
    LOADER + PROGRESS BAR
 ══════════════════════════════════════ */
 (function () {
@@ -37,26 +43,34 @@
     else { setTimeout(phase2, 120); }
   }
 
+  let loaderFinished = false;
   function finish() {
+    if (loaderFinished) return; // Make idempotent
+    loaderFinished = true;
     setProgress(100);
     const elapsed = Date.now() - startTime;
     const delay   = Math.max(0, MIN_SHOW_MS - elapsed) + 280;
     setTimeout(() => {
       loader.classList.add('is-hidden');
+      // Wait for CSS transition, then remove from DOM, THEN fire heroReady
       setTimeout(() => { 
-        document.body.classList.add('hero-ready');
-        // Dispatch custom event for confetti
-        document.body.dispatchEvent(new CustomEvent('heroReady'));
+        if (loader.parentNode) {
+          loader.parentNode.removeChild(loader);
+          // Only fire heroReady after loader is completely removed
+          requestAnimationFrame(() => {
+            document.body.classList.add('hero-ready');
+            document.body.dispatchEvent(new CustomEvent('heroReady'));
+          });
+        }
       }, 600);
-      setTimeout(() => { if (loader.parentNode) loader.parentNode.removeChild(loader); }, 600);
     }, delay);
   }
 
   // Hard fallback: if something delays loader logic, still set hero-ready after 4s
   setTimeout(() => { 
-    if (!document.body.classList.contains('hero-ready')) {
-      document.body.classList.add('hero-ready');
-      document.body.dispatchEvent(new CustomEvent('heroReady'));
+    if (!loaderFinished) {
+      // Finish wasn't called yet, force it
+      finish();
     }
   }, 4000);
 
@@ -624,8 +638,8 @@
 
   function showBotLink() {
     if (!botAction) return;
-    const botUsername = 'pro_telo_niko_bot';
-    const url = `https://t.me/${botUsername}?start=${botCode}`;
+    // All lottery links now go to unified bot with site5 discount
+    const url = BOT_START_URL;
 
     // Telegram icon — img with white filter, same as contacts block
     const tgSvg =
@@ -839,7 +853,7 @@
   // Book button → Telegram bot always
   if (bookBtn) {
     bookBtn.addEventListener('click', () => {
-      window.open('https://t.me/dailyprize_bot', '_blank', 'noopener');
+      window.open(BOT_START_URL, '_blank', 'noopener');
     });
   }
 
@@ -964,7 +978,8 @@
   requestAnimationFrame(draw);
 })();
 document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
-  btn.addEventListener('click', () => window.open('https://t.me/dailyprize_bot', '_blank', 'noopener'));
+  // All booking/purchase buttons now use unified bot with site5 discount
+  btn.addEventListener('click', () => window.open(BOT_START_URL, '_blank', 'noopener'));
 });
 
 /* ══════════════════════════════════════
@@ -1037,7 +1052,7 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
 
     // Wire book buttons
     expandedCard.querySelectorAll('.svc-book-btn').forEach(btn => {
-      btn.addEventListener('click', () => window.open('https://t.me/dailyprize_bot', '_blank', 'noopener'));
+      btn.addEventListener('click', () => window.open(BOT_START_URL, '_blank', 'noopener'));
     });
 
     list.appendChild(expandedCard);
@@ -1654,6 +1669,13 @@ ${groupsMarkup}</svg>`;
     // Запускаємо confetti синхронно з карточками (0.6s delay після hero-ready)
     document.body.addEventListener('heroReady', () => {
       if (hasPlayed) return; // Якщо вже грало на цій сторінці - не запускаємо знову
+      
+      // Safety check: ensure loader is completely removed from DOM before showing confetti
+      const loader = document.getElementById('siteLoader');
+      if (loader && loader.parentNode) {
+        console.warn('Loader still in DOM, waiting before confetti');
+        return;
+      }
       
       // Перевіряємо чи треба показувати конфетті
       if (!shouldShowConfetti()) {

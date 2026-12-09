@@ -17,6 +17,7 @@
 const TelegramBot = require('node-telegram-bot-api');
 
 const CHANNEL = process.env.CHANNEL_ID || '@pro_telo_niko';
+const OWNER_CHAT_ID = process.env.OWNER_CHAT_ID ? parseInt(process.env.OWNER_CHAT_ID, 10) : null;
 
 // Lazy-init bot — prevents crash when env vars aren't set at build time
 let _bot = null;
@@ -196,6 +197,28 @@ async function sendMainMenu(bot, chatId) {
     await bot.sendMessage(chatId, '👋 Привіт! Я бот студії масажу *Час для себе*.\n\nОбери дію 👇',
       { parse_mode: 'Markdown', ...MAIN_INLINE }
     );
+  }
+}
+
+/* ─── Notify owner about booking request ─── */
+async function notifyOwner(bot, userInfo) {
+  if (!OWNER_CHAT_ID) {
+    console.warn('OWNER_CHAT_ID not set, skipping owner notification');
+    return;
+  }
+
+  try {
+    const { username, firstName, lastName, userId } = userInfo;
+    const userStr = username ? `@${username}` : `${firstName || ''} ${lastName || ''}`.trim();
+    const idStr = userId ? ` (ID: ${userId})` : '';
+    
+    await bot.sendMessage(
+      OWNER_CHAT_ID,
+      `🔔 Новий запит на запис!\n\nКористувач: ${userStr}${idStr}\n\nЗв'яжіться з ними для підтвердження.`,
+      { parse_mode: 'Markdown' }
+    );
+  } catch (err) {
+    console.error('Failed to notify owner:', err.message);
   }
 }
 
@@ -403,6 +426,15 @@ async function handleUpdate(update) {
     /* ── BOOKING: start ── */
     if (data === 'book') {
       await bot.answerCallbackQuery(cq.id);
+      
+      // Notify owner about booking request
+      await notifyOwner(bot, {
+        username: cq.from.username,
+        firstName: cq.from.first_name,
+        lastName: cq.from.last_name,
+        userId: cq.from.id
+      });
+      
       clearBooking(chatId);
       bookingState[chatId] = { step: 'date', dateOffset: 0 };
 
@@ -464,6 +496,9 @@ async function handleUpdate(update) {
           }
         );
       }
+      
+      // Confirm to user that request was sent
+      await bot.sendMessage(chatId, '✅ Вашу заявку надіслано майстру!', { parse_mode: 'Markdown' });
       return;
     }
 
@@ -597,13 +632,55 @@ async function handleUpdate(update) {
   const text   = (msg.text || '').trim();
 
   /* /start */
-  if (text === '/start') {
-    console.log(`[/start] userId=${userId}`);
+  if (text.startsWith('/start')) {
+    console.log(`[/start] userId=${userId}, text="${text}"`);
+    
+    // Parse payload from /start command (e.g., /start site5)
+    const parts = text.split(' ');
+    const payload = parts.length > 1 ? parts[1] : null;
+    
     clearBooking(chatId);
     waitingForCode.delete(chatId);
     const ok = await isSubscribed(userId);
-    console.log(`[/start] isSubscribed=${ok}`);
-    if (!ok) { await subscribePrompt(chatId); return; }
+    console.log(`[/start] isSubscribed=${ok}, payload=${payload}`);
+    
+    if (!ok) { 
+      await subscribePrompt(chatId); 
+      return; 
+    }
+    
+    // Handle site5 payload — show discount message
+    if (payload === 'site5') {
+      const token = process.env.BOT_TOKEN;
+      try {
+        await sendRichMsg(token, chatId,
+          `<p>🎉 <b>Вітаємо!</b></p>` +
+          `<p>Ви виграли <b>знижку 5%</b> на будь-який масаж!</p>` +
+          `<blockquote>Назвіть цей промокод майстру при записі: <code>SITE5</code></blockquote>`,
+          [
+            [{ text: 'Записатись на прийом', callback_data: 'book', style: 'primary' }],
+            [{ text: 'Головне меню', callback_data: 'menu', style: 'secondary' }]
+          ]
+        );
+      } catch (err) {
+        console.error('site5 sendRichMsg failed:', err.message);
+        await bot.sendMessage(chatId,
+          `🎉 Вітаємо!\n\nВи виграли *знижку 5%* на будь-який масаж!\n\nНазвіть промокод майстру: \`SITE5\``,
+          {
+            parse_mode: 'Markdown',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: 'Записатись на прийом', callback_data: 'book' }],
+                [{ text: 'Головне меню', callback_data: 'menu' }]
+              ]
+            }
+          }
+        );
+      }
+      return;
+    }
+    
+    // Default /start behavior
     await sendMainMenu(bot, chatId);
     return;
   }
