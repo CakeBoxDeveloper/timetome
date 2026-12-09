@@ -630,6 +630,11 @@ async function handleUpdate(update) {
   const chatId = msg.chat.id;
   const userId = msg.from.id;
   const text   = (msg.text || '').trim();
+  
+  // Log raw message for debugging start parameters
+  if (text.startsWith('/start')) {
+    console.log('[/start] Raw message object:', JSON.stringify(msg, null, 2));
+  }
 
   /* /start */
   if (text.startsWith('/start')) {
@@ -638,6 +643,14 @@ async function handleUpdate(update) {
     // Parse payload from /start command (e.g., /start site5)
     const parts = text.split(' ');
     const payload = parts.length > 1 ? parts[1] : null;
+    
+    console.log('[/start] DEBUG:', {
+      fullText: text,
+      parts: parts,
+      partsLength: parts.length,
+      payload: payload,
+      payloadType: typeof payload
+    });
     
     clearBooking(chatId);
     waitingForCode.delete(chatId);
@@ -651,6 +664,7 @@ async function handleUpdate(update) {
     
     // Handle site5 payload — show discount message
     if (payload === 'site5') {
+      console.log('[/start] Showing site5 discount message');
       const token = process.env.BOT_TOKEN;
       try {
         await sendRichMsg(token, chatId,
