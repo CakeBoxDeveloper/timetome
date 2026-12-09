@@ -386,6 +386,9 @@ async function sendHourPicker(bot, chatId, dateStr) {
 ══════════════════════════════════════ */
 async function handleUpdate(update) {
   const bot = getBot();
+  
+  // Log entire update for deep link debugging
+  console.log('[handleUpdate] Received update:', JSON.stringify(update, null, 2));
 
   /* ── Callback query (inline button press) ── */
   if (update.callback_query) {
