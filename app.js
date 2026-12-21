@@ -7,88 +7,142 @@ const BOT_URL = 'https://t.me/dailyprize_bot';
 const BOT_START_URL = BOT_URL + '?start=site5';
 
 /* ══════════════════════════════════════
-   LOADER + PROGRESS BAR
+   LOADER + HERO READINESS SYNC
 ══════════════════════════════════════ */
 (function () {
   const loader = document.getElementById('siteLoader');
   const bar    = document.getElementById('loaderBar');
-  if (!loader || !bar) return;
+  if (!loader) return;
 
-  const MIN_SHOW_MS = 900;
-  const startTime   = Date.now();
+  const MIN_SHOW_MS = 650;
+  const MAX_WAIT_MS = 4500;
+  const startTime   = performance.now();
   let   progress    = 0;
-  let   pageReady   = false;
+  let   domLoaded   = document.readyState !== 'loading';
+  let   posterReady = false;
+  let   videoReady  = false;
+  let   loaderFinished = false;
 
   function setProgress(target) {
-    if (target <= progress) return;
+    if (!bar || target <= progress) return;
     progress = target;
     bar.style.width = progress + '%';
   }
 
-  let phase1Done = false, phase1Val = 0;
-  function phase1() {
+  function checkAllReady() {
     if (loaderFinished) return;
-    phase1Val += 2.5;
-    setProgress(phase1Val);
-    if (phase1Val < 30) { setTimeout(phase1, 60); }
-    else { phase1Done = true; phase2(); }
+    if (domLoaded && posterReady && videoReady) {
+      finish();
+    }
   }
 
-  let phase2Val = 30;
-  function phase2() {
-    if (loaderFinished) return;
-    const step = Math.max(0.3, (80 - phase2Val) * 0.04);
-    phase2Val += step;
-    setProgress(phase2Val);
-    if (phase2Val < 80 && !pageReady) { setTimeout(phase2, 120); }
-    else if (pageReady) { finish(); }
-    else { setTimeout(phase2, 120); }
+  // 1. DOM ready
+  if (!domLoaded) {
+    document.addEventListener('DOMContentLoaded', () => {
+      domLoaded = true;
+      setProgress(40);
+      checkAllReady();
+    }, { once: true });
+  } else {
+    setProgress(40);
   }
 
-  let loaderFinished = false;
+  // 2. Hero poster + video first-frame readiness
+  function trackHeroMedia() {
+    const video = document.getElementById('heroFlipVideo');
+    if (!video) {
+      posterReady = true;
+      videoReady  = true;
+      checkAllReady();
+      return;
+    }
+
+    // Preload & decode poster image into GPU memory
+    const posterUrl = video.getAttribute('poster');
+    if (posterUrl) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = posterUrl;
+      const markPoster = () => {
+        if (posterReady) return;
+        posterReady = true;
+        setProgress(70);
+        checkAllReady();
+      };
+      if (img.decode) {
+        img.decode().then(markPoster).catch(markPoster);
+      } else {
+        img.onload = markPoster;
+        img.onerror = markPoster;
+      }
+    } else {
+      posterReady = true;
+    }
+
+    // Wait for video first frame (HAVE_CURRENT_DATA = 2)
+    const markVideo = () => {
+      if (videoReady) return;
+      videoReady = true;
+      setProgress(92);
+      checkAllReady();
+    };
+
+    if (video.readyState >= 2) {
+      markVideo();
+    } else {
+      video.addEventListener('loadeddata', markVideo, { once: true });
+      video.addEventListener('canplay', markVideo, { once: true });
+      video.addEventListener('error', markVideo, { once: true });
+      // Kick buffering explicitly on mobile browsers
+      try { video.load(); } catch (_) {}
+      // If mobile Data Saver / Low Power Mode blocks video preloading, don't hang once poster is ready
+      setTimeout(() => {
+        if (posterReady && !videoReady) markVideo();
+      }, 2600);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', trackHeroMedia, { once: true });
+  } else {
+    trackHeroMedia();
+  }
+
+  // Smooth visual progress while waiting
+  function tickProgress() {
+    if (loaderFinished) return;
+    if (progress < 85) {
+      setProgress(progress + Math.max(0.8, (85 - progress) * 0.08));
+    }
+    setTimeout(tickProgress, 100);
+  }
+  tickProgress();
+
   function finish() {
-    if (loaderFinished) return; // Make idempotent
+    if (loaderFinished) return;
     loaderFinished = true;
     setProgress(100);
-    const elapsed = Date.now() - startTime;
-    const delay   = Math.max(0, MIN_SHOW_MS - elapsed) + 280;
+    const elapsed = performance.now() - startTime;
+    const delay   = Math.max(0, MIN_SHOW_MS - elapsed);
+
     setTimeout(() => {
       loader.classList.add('is-hidden');
-      // Wait for CSS transition, then remove from DOM, THEN fire heroReady
-      setTimeout(() => { 
+      setTimeout(() => {
         if (loader.parentNode) {
           loader.parentNode.removeChild(loader);
-          // Only fire heroReady after loader is completely removed
-          requestAnimationFrame(() => {
-            document.body.classList.add('hero-ready');
-            document.body.dispatchEvent(new CustomEvent('heroReady'));
-          });
         }
-      }, 600);
+        requestAnimationFrame(() => {
+          document.body.classList.add('hero-ready');
+          document.body.dispatchEvent(new CustomEvent('heroReady'));
+        });
+      }, 420);
     }, delay);
   }
 
-  // Hard fallback: if something delays loader logic, still set hero-ready after 4s
-  setTimeout(() => { 
-    if (!loaderFinished) {
-      // Finish wasn't called yet, force it
-      finish();
-    }
-  }, 4000);
-
-  function onPageLoad() {
-    if (pageReady) return;
-    pageReady = true;
-    finish(); // always finish when page is ready, regardless of phase
-  }
-
-  if (document.readyState === 'complete') { onPageLoad(); }
-  else { window.addEventListener('load', onPageLoad, { once: true }); }
-
-  const mv = document.querySelector('.loader__model-wrap model-viewer');
-  if (mv) { mv.addEventListener('load', () => setProgress(Math.max(progress, 70)), { once: true }); }
-
-  phase1();
+  // Hard safety cap so slow networks never get stuck
+  setTimeout(() => {
+    if (!loaderFinished) finish();
+  }, MAX_WAIT_MS);
 })();
 
 /* ══════════════════════════════════════════════
@@ -1396,6 +1450,14 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
 
   const front = card.querySelector('.hero__flip-front');
   const back = card.querySelector('.hero__flip-back');
+  const backMapIframe = back ? back.querySelector('iframe[data-src]') : null;
+
+  function ensureBackMapLoaded() {
+    if (backMapIframe && backMapIframe.dataset.src) {
+      backMapIframe.src = backMapIframe.dataset.src;
+      backMapIframe.removeAttribute('data-src');
+    }
+  }
 
   inner.style.transform = 'rotateY(0deg)';
 
@@ -1427,6 +1489,8 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
     if (isShowingFront()) {
       video.currentTime = 0;
       video.play().catch(() => {});
+    } else {
+      ensureBackMapLoaded();
     }
   }
 
@@ -1485,8 +1549,27 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
     }
   });
 
-  video.play().catch(() => {});
-  scheduleAutoFlip();
+  // Start playback & auto-flip ONLY after loader is gone (prevents CPU lag behind loader & premature flip)
+  function startHeroFlipCard() {
+    video.currentTime = 0;
+    video.play().catch(() => {});
+    scheduleAutoFlip();
+
+    // Defer Google Maps iframes until after hero entrance + confetti finish
+    setTimeout(() => {
+      const heroMapIframe = document.querySelector('.hero__map iframe[data-src]');
+      if (heroMapIframe && heroMapIframe.dataset.src) {
+        heroMapIframe.src = heroMapIframe.dataset.src;
+        heroMapIframe.removeAttribute('data-src');
+      }
+    }, 1800);
+  }
+
+  if (document.body.classList.contains('hero-ready') || !document.getElementById('siteLoader')) {
+    startHeroFlipCard();
+  } else {
+    document.body.addEventListener('heroReady', startHeroFlipCard, { once: true });
+  }
 })();
 
 /* ══════════════════════════════════════════════
@@ -1768,7 +1851,7 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
       if (!shouldShowConfetti()) return;
 
       hasPlayed = true;
-      setTimeout(() => playCanvasConfetti(stageEl), 600);
+      setTimeout(() => playCanvasConfetti(stageEl), 120);
     });
   }
 

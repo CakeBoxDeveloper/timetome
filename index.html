@@ -118,6 +118,9 @@
   <!-- Preconnect для швидкості -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin />
+  <link rel="preload" as="image" href="ClockLoader.webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="https://raw.githubusercontent.com/CakeBoxDeveloper/timetome/main/SmilePoster.jpg" fetchpriority="high" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   
   <!-- TTNooks from GitHub -->
@@ -149,10 +152,9 @@
     }
   </style>
   
-  <link rel="icon" type="image/svg+xml" href="https://raw.githubusercontent.com/CakeBoxDeveloper/timetome/main/Icon.svg" />
-  <link rel="stylesheet" href="style.css?v=21" />
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
-  <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
+  <link rel="icon" type="image/svg+xml" href="Icon.svg" />
+  <link rel="stylesheet" href="style.css?v=22" />
+  <script defer src="https://unpkg.com/@lottiefiles/lottie-player@2.0.8/dist/lottie-player.js"></script>
 </head>
 <body>
 
@@ -175,9 +177,11 @@
   <div class="loader__hero">
     <div class="loader__model-wrap">
       <img
-        src="https://github.com/CakeBoxDeveloper/timetome/blob/main/ClockLoader.webp?raw=true"
+        src="ClockLoader.webp"
         alt="Логотип студії масажу Час для себе - годинник"
         class="loader__img"
+        fetchpriority="high"
+        decoding="async"
         style="width:100%;height:100%;object-fit:contain;display:block;"
       />
     </div>
@@ -373,15 +377,14 @@
         <video 
           class="hero__flip-video" 
           id="heroFlipVideo"
-          autoplay 
           loop 
           muted 
           playsinline
           preload="auto"
-          poster="https://github.com/CakeBoxDeveloper/timetome/raw/main/SmilePoster.jpg">
+          poster="https://raw.githubusercontent.com/CakeBoxDeveloper/timetome/main/SmilePoster.jpg">
           <!-- MP4 first for iOS/Instagram compatibility -->
-          <source src="https://github.com/CakeBoxDeveloper/timetome/raw/main/IosFallback.mp4" type="video/mp4">
-          <source src="https://github.com/CakeBoxDeveloper/timetome/raw/main/SmileWebm.webm" type="video/webm">
+          <source src="https://raw.githubusercontent.com/CakeBoxDeveloper/timetome/main/IosFallback.mp4" type="video/mp4">
+          <source src="https://raw.githubusercontent.com/CakeBoxDeveloper/timetome/main/SmileWebm.webm" type="video/webm">
         </video>
       </div>
       
@@ -393,10 +396,10 @@
             ЗУПИНИСЬ І ЗНАЙДИ ЧАС ДЛЯ СЕБЕ
           </p>
           
-          <!-- Карта -->
+          <!-- Карта (грузится при первом перевороте карточки, не тормозит старт) -->
           <div class="flip-back-map">
             <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2735.5!2d31.9950!3d46.9750!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40c5c8f0!2z0LLRg9C7LiDQl9Cw0YXQuNGB0L3QuNC60ZbQstCh0LXQsdC1LCAxNSwg0JzQuNC60L7Qu9Cw0ZfQsg!5e0!3m2!1suk!2sua!4v1234567890"
+              data-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2735.5!2d31.9950!3d46.9750!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40c5c8f0!2z0LLRg9C7LiDQl9Cw0YXQuNGB0L3QuNC60ZbQstCh0LXQsdC1LCAxNSwg0JzQuNC60L7Qu9Cw0ZfQsg!5e0!3m2!1suk!2sua!4v1234567890"
               allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
               title="Час для себе на карті">
             </iframe>
@@ -465,7 +468,7 @@
     </a>
     <div class="hero__map">
       <iframe
-        src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2735.5!2d31.9950!3d46.9750!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40c5c8f0!2z0LLRg9C7LiDQl9Cw0YXQuNGB0L3QuNC60ZbQstCh0LXQsdC1LCAxNSwg0JzQuNC60L7Qu9Cw0ZfQsg!5e0!3m2!1suk!2sua!4v1234567890"
+        data-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2735.5!2d31.9950!3d46.9750!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40c5c8f0!2z0LLRg9C7LiDQl9Cw0YXQuNGB0L3QuNC60ZbQstCh0LXQsdC1LCAxNSwg0JzQuNC60L7Qu9Cw0ZfQsg!5e0!3m2!1suk!2sua!4v1234567890"
         allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"
         title="Час для себе на карті">
       </iframe>
@@ -1262,100 +1265,7 @@
 
 </div>
 
-<script>
-/* Colour loader model same as hero */
-/* Colour loader model same as hero — removed, loader now uses img */
-
-(function () {
-  const mv = document.getElementById('heroModel');
-  if (!mv) return;
-
-  const BASE_PHI    = 105;   // твій поточний phi
-  const SWING_DEG   = 10;    // ±10° по azimuth (Y)
-  const PERIOD_MS   = 8000;  // повний цикл туди-назад
-  let   startTime   = null;
-  let   userTouched = false;
-  let   resumeTimer = null;
-
-  function tick(ts) {
-    if (!userTouched) {
-      if (!startTime) startTime = ts;
-      const t = (ts - startTime) / PERIOD_MS;
-      const azimuth = SWING_DEG * Math.sin(2 * Math.PI * t);
-      mv.cameraOrbit = `${azimuth}deg ${BASE_PHI}deg 90%`;
-    }
-    requestAnimationFrame(tick);
-  }
-
-  // Зупиняємо коли юзер взаємодіє
-  mv.addEventListener('camera-change', (e) => {
-    if (e.detail.source === 'user-interaction') {
-      userTouched = true;
-      startTime = null;
-      clearTimeout(resumeTimer);
-      // Відновлюємо через 300мс після того як відпустив
-      resumeTimer = setTimeout(() => { userTouched = false; }, 300);
-    }
-  });
-
-  mv.addEventListener('load', () => {
-    const materials = mv.model.materials;
-
-    // Стартовый цвет — чёрный (невидимый)
-    materials.forEach((mat) => {
-      mat.pbrMetallicRoughness.setBaseColorFactor([0, 0, 0, 1]);
-      mat.pbrMetallicRoughness.setMetallicFactor(0.0);
-      mat.pbrMetallicRoughness.setRoughnessFactor(0.6);
-    });
-
-    const targetColors = [
-      [0.30, 0.75, 1.0, 1.0],
-      [0.15, 0.55, 0.90, 1.0],
-    ];
-
-    // Запускаем анимацию цвета после hero-ready
-    function animateColor() {
-      const DURATION = 1000; // ms — плавное появление цвета
-      const start = performance.now();
-      function step(now) {
-        const t = Math.min((now - start) / DURATION, 1);
-        const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t; // easeInOut
-        materials.forEach((mat, i) => {
-          const c = targetColors[i % targetColors.length];
-          mat.pbrMetallicRoughness.setBaseColorFactor([
-            c[0] * ease, c[1] * ease, c[2] * ease, 1
-          ]);
-        });
-        if (t < 1) requestAnimationFrame(step);
-      }
-      requestAnimationFrame(step);
-    }
-
-    // Слушаем hero-ready через MutationObserver на body
-    const observer = new MutationObserver(() => {
-      if (document.body.classList.contains('hero-ready')) {
-        observer.disconnect();
-        animateColor();
-      }
-    });
-    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-
-    // Also check immediately — hero-ready may already be set if model loaded late
-    if (document.body.classList.contains('hero-ready')) {
-      observer.disconnect();
-      animateColor();
-    }
-
-    if (mv.availableAnimations.length) {
-      mv.animationName = mv.availableAnimations[0];
-      mv.timeScale = 0.25;
-      mv.play({ repetitions: Infinity });
-    }
-    requestAnimationFrame(tick);
-  });
-})();
-</script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 <script>
 /* ── Phone button: tel: on mobile, clipboard on desktop ── */
 (function() {
@@ -1386,8 +1296,9 @@
     });
   }
 })();
-/* ── Review card avatars: Telegram emojis ── */
+/* ── Review card avatars: Telegram emojis (desktop only — .hero-reviews is display:none on <=768px) ── */
 (function() {
+  if (window.innerWidth <= 768) return;
   const BASE = 'https://raw.githubusercontent.com/Tarikul-Islam-Anik/Telegram-Animated-Emojis/main/';
   const emojis = [
     BASE + 'Objects/Gem%20Stone.webp',
@@ -1616,7 +1527,7 @@
     return;
   }
 })();
-/* ── Cert glow + rays ── */
+/* ── Cert glow + rays (runs only when visible; GPU-friendly radial glow without ctx.filter blur) ── */
 (function() {
   const canvas = document.getElementById('certParticleCanvas');
   if (!canvas) return;
@@ -1625,9 +1536,8 @@
   let glowColor = '#7d5c5b';
   let rayR = 125, rayG = 92, rayB = 91;
 
-  window.setCertGlowColor = (bg, fg) => {
+  window.setCertGlowColor = (bg) => {
     glowColor = bg;
-    // parse hex to rgb for rays
     const hex = bg.replace('#','');
     if (hex.length === 6) {
       rayR = parseInt(hex.slice(0,2),16);
@@ -1636,23 +1546,34 @@
     }
   };
 
-  // Draw radial glow
+  // Soft radial glow without slow CPU ctx.filter='blur(24px)'
   function drawGlow(w, h) {
     const cx = w / 2, cy = h * 0.65;
-    const r  = Math.min(w, h) * 0.38;
+    const r  = Math.min(w, h) * 0.52;
     const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    grd.addColorStop(0,   glowColor + '88');
-    grd.addColorStop(0.5, glowColor + '44');
-    grd.addColorStop(1,   glowColor + '00');
-    ctx.save();
-    ctx.filter = 'blur(24px)';
+    grd.addColorStop(0,   `rgba(${rayR},${rayG},${rayB},0.48)`);
+    grd.addColorStop(0.4, `rgba(${rayR},${rayG},${rayB},0.24)`);
+    grd.addColorStop(0.75,`rgba(${rayR},${rayG},${rayB},0.08)`);
+    grd.addColorStop(1,   `rgba(${rayR},${rayG},${rayB},0)`);
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, w, h);
-    ctx.restore();
   }
 
   const RAY_COUNT = 18;
-  let t = 0;
+  let t = 0, lastTs = 0, rafId = null, isVisible = false, w = 0, h = 0;
+
+  function syncSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.offsetWidth || 0;
+    h = canvas.offsetHeight || 0;
+    if (!w || !h) return;
+    const tw = Math.round(w * dpr), th = Math.round(h * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width  = tw;
+      canvas.height = th;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
 
   function drawRays(w, h) {
     const cx = w / 2;
@@ -1664,13 +1585,12 @@
       const angle = baseAngle + wave;
 
       const pulse = 0.5 + 0.5 * Math.sin(t * 1.4 + i * 0.8);
-      const len = (0.30 + 0.08 * pulse) * Math.max(w, h);  // разница длин сужена: было 0.17, теперь 0.08
+      const len = (0.30 + 0.08 * pulse) * Math.max(w, h);
       const halfW = (3 + 7 * Math.sin(Math.PI * i / RAY_COUNT)) * (0.7 + 0.3 * pulse);
 
       const ex = cx + Math.cos(angle) * len;
       const ey = cy + Math.sin(angle) * len;
 
-      // расширяется к концу: у центра узкий, на конце широкий
       const nxNear =  Math.sin(angle) * 1;
       const nyNear = -Math.cos(angle) * 1;
       const nxFar  =  Math.sin(angle) * halfW;
@@ -1696,40 +1616,43 @@
     }
   }
 
-  let lastTs = 0;
   function draw(ts) {
-    const dt = Math.min(ts - lastTs, 50);
+    rafId = null;
+    if (!isVisible || document.hidden) return;
+    const dt = lastTs ? Math.min(ts - lastTs, 50) : 16;
     lastTs = ts;
     t += dt * 0.001;
 
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.offsetWidth;
-    const h = canvas.offsetHeight;
-    if (!w || !h) { requestAnimationFrame(draw); return; }
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width  = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.scale(dpr, dpr);
-    }
+    if (!w || !h) syncSize();
+    if (!w || !h) { rafId = requestAnimationFrame(draw); return; }
 
     ctx.clearRect(0, 0, w, h);
     drawGlow(w, h);
     drawRays(w, h);
 
-    requestAnimationFrame(draw);
+    rafId = requestAnimationFrame(draw);
   }
 
-  requestAnimationFrame(draw);
-})();
+  function start() {
+    if (!rafId && isVisible && !document.hidden) { lastTs = 0; rafId = requestAnimationFrame(draw); }
+  }
+  function stop() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
 
-document.querySelectorAll('.cert-model-viewer').forEach(mv => {
-  mv.addEventListener('load', () => {
-    mv.model.materials.forEach(mat => {
-      mat.pbrMetallicRoughness.setMetallicFactor(0.0);
-      mat.pbrMetallicRoughness.setRoughnessFactor(0.9);
-    });
-  });
-});
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      isVisible = entries[0].isIntersecting;
+      if (isVisible) { syncSize(); start(); } else { stop(); }
+    }, { rootMargin: '100px' }).observe(canvas);
+  } else {
+    isVisible = true;
+    syncSize();
+    start();
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(syncSize).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
+})();
 </script>
 </body>
 </html>
