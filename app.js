@@ -937,10 +937,10 @@ const BOT_START_URL = BOT_URL + '?start=site5';
   window.addEventListener('scroll', updateVisibility, { passive: true });
   updateVisibility();
 
-  // Book button → Telegram bot always
+  // Book button → Telegram bot (regular /start without promo)
   if (bookBtn) {
     bookBtn.addEventListener('click', () => {
-      window.open(BOT_START_URL, '_blank', 'noopener');
+      window.open(BOT_URL, '_blank', 'noopener');
     });
   }
 
@@ -1093,8 +1093,7 @@ const BOT_START_URL = BOT_URL + '?start=site5';
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 })();
 document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
-  // All booking/purchase buttons now use unified bot with site5 discount
-  btn.addEventListener('click', () => window.open(BOT_START_URL, '_blank', 'noopener'));
+  btn.addEventListener('click', () => window.open(BOT_URL, '_blank', 'noopener'));
 });
 
 /* ══════════════════════════════════════
@@ -1167,7 +1166,7 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
 
     // Wire book buttons
     expandedCard.querySelectorAll('.svc-book-btn').forEach(btn => {
-      btn.addEventListener('click', () => window.open(BOT_START_URL, '_blank', 'noopener'));
+      btn.addEventListener('click', () => window.open(BOT_URL, '_blank', 'noopener'));
     });
 
     list.appendChild(expandedCard);
