@@ -27,6 +27,7 @@ const BOT_START_URL = BOT_URL + '?start=site5';
 
   let phase1Done = false, phase1Val = 0;
   function phase1() {
+    if (loaderFinished) return;
     phase1Val += 2.5;
     setProgress(phase1Val);
     if (phase1Val < 30) { setTimeout(phase1, 60); }
@@ -35,6 +36,7 @@ const BOT_START_URL = BOT_URL + '?start=site5';
 
   let phase2Val = 30;
   function phase2() {
+    if (loaderFinished) return;
     const step = Math.max(0.3, (80 - phase2Val) * 0.04);
     phase2Val += step;
     setProgress(phase2Val);
@@ -162,10 +164,22 @@ const BOT_START_URL = BOT_URL + '?start=site5';
     },
   ];
 
-  // Preload all cert images — keep references to prevent GC
-  const _preloadedImgs = certData
-    .filter(d => d.img)
-    .map(d => { const img = new Image(); img.src = d.img; return img; });
+  // Defer preloading secondary cert images until after hero is ready (saves mobile bandwidth during load)
+  const _preloadedImgs = [];
+  function preloadCertImgs() {
+    if (_preloadedImgs.length) return;
+    certData.slice(1).forEach(d => {
+      if (!d.img) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = d.img;
+      _preloadedImgs.push(img);
+    });
+  }
+  document.body.addEventListener('heroReady', () => {
+    if ('requestIdleCallback' in window) requestIdleCallback(preloadCertImgs, { timeout: 2000 });
+    else setTimeout(preloadCertImgs, 500);
+  }, { once: true });
 
   const tabs      = tabsEl ? Array.from(tabsEl.querySelectorAll('.cert-tab')) : [];
   const nameEl    = document.getElementById('certName');
@@ -181,16 +195,29 @@ const BOT_START_URL = BOT_URL + '?start=site5';
     });
   }
 
-  // ── PNG cert shimmer border ──
-  let _certImgShimmerRaf = null;
+  // ── PNG cert shimmer border (runs only when visible in viewport) ──
+  let _certImgShimmerCleanup = null;
   function _certImgShimmer(canvas, streakColor) {
     if (!canvas) return;
-    if (_certImgShimmerRaf) cancelAnimationFrame(_certImgShimmerRaf);
+    if (_certImgShimmerCleanup) { _certImgShimmerCleanup(); _certImgShimmerCleanup = null; }
     const ctx = canvas.getContext('2d');
     let t = 0;
     const R = 20;
     const SPEED = 0.018;
     const color = streakColor || '#ffffff';
+    let rafId = null;
+    let isVisible = true;
+    let cw = canvas.offsetWidth || 0;
+    let ch = canvas.offsetHeight || 0;
+
+    function syncCanvasSize() {
+      cw = canvas.offsetWidth || 0;
+      ch = canvas.offsetHeight || 0;
+      if (cw && ch && (canvas.width !== cw || canvas.height !== ch)) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+    }
 
     function point(rect, pct) {
       const {x,y,w,h,r} = rect;
@@ -198,19 +225,12 @@ const BOT_START_URL = BOT_URL + '?start=site5';
       const segs = [w-2*r, arc, h-2*r, arc, w-2*r, arc, h-2*r, arc];
       const total = segs.reduce((a,b)=>a+b,0);
       let dist = (((pct%1)+1)%1)*total;
-      // top-left arc
       let s=arc; if(dist<s){const a=Math.PI+(dist/s)*(Math.PI/2);return{x:x+r+r*Math.cos(a),y:y+r+r*Math.sin(a)};} dist-=s;
-      // top
       s=w-2*r; if(dist<s) return{x:x+r+dist,y:y}; dist-=s;
-      // top-right arc
       s=arc; if(dist<s){const a=-Math.PI/2+(dist/s)*(Math.PI/2);return{x:x+w-r+r*Math.cos(a),y:y+r+r*Math.sin(a)};} dist-=s;
-      // right
       s=h-2*r; if(dist<s) return{x:x+w,y:y+r+dist}; dist-=s;
-      // bottom-right arc
       s=arc; if(dist<s){const a=(dist/s)*(Math.PI/2);return{x:x+w-r+r*Math.cos(a),y:y+h-r+r*Math.sin(a)};} dist-=s;
-      // bottom
       s=w-2*r; if(dist<s) return{x:x+w-r-dist,y:y+h}; dist-=s;
-      // bottom-left arc
       s=arc; if(dist<s){const a=Math.PI/2+(dist/s)*(Math.PI/2);return{x:x+r+r*Math.cos(a),y:y+h-r+r*Math.sin(a)};} dist-=s;
       return{x:x,y:y+h-r-dist};
     }
@@ -225,18 +245,17 @@ const BOT_START_URL = BOT_URL + '?start=site5';
 
     let last = 0;
     function draw(ts) {
-      if (!canvas.isConnected) return; // stop if removed from DOM
-      const dt = Math.min((ts-last)/1000, 0.05); last = ts;
+      rafId = null;
+      if (!canvas.isConnected || !isVisible || document.hidden) return;
+      const dt = last ? Math.min((ts-last)/1000, 0.05) : 0.016;
+      last = ts;
       t = (t + dt*SPEED) % 1;
-      const cw = canvas.offsetWidth, ch = canvas.offsetHeight;
-      if (!cw||!ch){_certImgShimmerRaf=requestAnimationFrame(draw);return;}
-      if (canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
+      if (!cw || !ch) syncCanvasSize();
+      if (!cw || !ch) { rafId = requestAnimationFrame(draw); return; }
       ctx.clearRect(0,0,cw,ch);
       const pad=1, rect={x:pad,y:pad,w:cw-pad*2,h:ch-pad*2,r:R};
-      // static border — cert fg color
       ctx.strokeStyle = color + '55'; ctx.lineWidth=1.5;
       rr(ctx,rect.x,rect.y,rect.w,rect.h,rect.r);ctx.stroke();
-      // shimmer streak
       const gLen=0.18;
       const pt1=point(rect,((t-gLen/2)+1)%1);
       const pt2=point(rect,(t+gLen/2)%1);
@@ -248,9 +267,44 @@ const BOT_START_URL = BOT_URL + '?start=site5';
       grd.addColorStop(1, color + '00');
       ctx.strokeStyle=grd;ctx.lineWidth=2.5;
       rr(ctx,rect.x,rect.y,rect.w,rect.h,rect.r);ctx.stroke();
-      _certImgShimmerRaf=requestAnimationFrame(draw);
+      rafId = requestAnimationFrame(draw);
     }
-    _certImgShimmerRaf=requestAnimationFrame(draw);
+
+    function start() {
+      if (!rafId && isVisible && !document.hidden && canvas.isConnected) {
+        last = 0;
+        rafId = requestAnimationFrame(draw);
+      }
+    }
+    function stop() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    let io = null;
+    if ('IntersectionObserver' in window) {
+      io = new IntersectionObserver((entries) => {
+        isVisible = entries[0].isIntersecting;
+        if (isVisible) { syncCanvasSize(); start(); } else { stop(); }
+      }, { rootMargin: '80px' });
+      io.observe(canvas);
+    }
+    let ro = null;
+    if ('ResizeObserver' in window) {
+      ro = new ResizeObserver(syncCanvasSize);
+      ro.observe(canvas);
+    }
+    const onVis = () => { if (document.hidden) stop(); else start(); };
+    document.addEventListener('visibilitychange', onVis);
+
+    _certImgShimmerCleanup = () => {
+      stop();
+      if (io) io.disconnect();
+      if (ro) ro.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+
+    syncCanvasSize();
+    start();
   }
 
   function applyData(i) {
@@ -494,26 +548,35 @@ const BOT_START_URL = BOT_URL + '?start=site5';
       c.lineTo(x,y+r); c.quadraticCurveTo(x,y,x+r,y); c.closePath();
     }
 
-    let last = 0;
+    let last = 0, rafId = null, isVisible = false, cw = 0, ch = 0;
+    function syncSize() {
+      cw = canvas.offsetWidth || 0;
+      ch = canvas.offsetHeight || 0;
+      if (cw && ch && (canvas.width !== cw || canvas.height !== ch)) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+    }
+
     function draw(ts) {
-      const delta = Math.min((ts-last)/1000, 0.05); last = ts;
+      rafId = null;
+      if (!isVisible || document.hidden) return;
+      const delta = last ? Math.min((ts-last)/1000, 0.05) : 0.016;
+      last = ts;
       shimmerT = (shimmerT + delta*SPEED) % 1;
 
-      const cw = canvas.offsetWidth, ch = canvas.offsetHeight;
-      if (!cw || !ch) { requestAnimationFrame(draw); return; }
-      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      if (!cw || !ch) syncSize();
+      if (!cw || !ch) { rafId = requestAnimationFrame(draw); return; }
       ctx.clearRect(0, 0, cw, ch);
 
       const pad = 0;
       const rect = { x:pad, y:pad, w:cw-pad*2, h:ch-pad*2, r:R };
 
-      // Static base border — gold
       ctx.strokeStyle = 'rgba(200,160,0,0.35)';
       ctx.lineWidth = 1.5;
       rr(ctx, rect.x, rect.y, rect.w, rect.h, rect.r);
       ctx.stroke();
 
-      // Animated shimmer streak — bright yellow
       const gLen = 0.20;
       const pt1 = shimmerPoint(rect, ((shimmerT - gLen/2)+1)%1);
       const pt2 = shimmerPoint(rect, (shimmerT + gLen/2)%1);
@@ -528,9 +591,28 @@ const BOT_START_URL = BOT_URL + '?start=site5';
       rr(ctx, rect.x, rect.y, rect.w, rect.h, rect.r);
       ctx.stroke();
 
-      requestAnimationFrame(draw);
+      rafId = requestAnimationFrame(draw);
     }
-    requestAnimationFrame(draw);
+
+    function start() {
+      if (!rafId && isVisible && !document.hidden) { last = 0; rafId = requestAnimationFrame(draw); }
+    }
+    function stop() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        isVisible = entries[0].isIntersecting;
+        if (isVisible) { syncSize(); start(); } else { stop(); }
+      }, { rootMargin: '80px' }).observe(canvas);
+    } else {
+      isVisible = true;
+      syncSize();
+      start();
+    }
+    if ('ResizeObserver' in window) new ResizeObserver(syncSize).observe(canvas);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
   })();
 
   /* ── Tilt ── */
@@ -628,12 +710,16 @@ const BOT_START_URL = BOT_URL + '?start=site5';
     checkReveal();
   }
 
-  function checkReveal() {
+  let lastRevealCheck = 0;
+  function checkReveal(force) {
     if (revealed) return;
+    const now = performance.now();
+    if (!force && now - lastRevealCheck < 140) return;
+    lastRevealCheck = now;
     const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    let t = 0;
-    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) t++;
-    if (t / (canvas.width * canvas.height) > 0.65) { revealed = true; showBotLink(); }
+    let t = 0, total = 0;
+    for (let i = 3; i < d.length; i += 16) { total++; if (d[i] < 128) t++; }
+    if (total > 0 && t / total > 0.65) { revealed = true; showBotLink(); }
   }
 
   function showBotLink() {
@@ -681,8 +767,8 @@ const BOT_START_URL = BOT_URL + '?start=site5';
   }, { passive: false });
   document.addEventListener('mousemove', e => { if (drawing) erase(...pos(e)); });
   document.addEventListener('touchmove', e => { if (!drawing) return; e.preventDefault(); erase(...pos(e)); }, { passive: false });
-  document.addEventListener('mouseup',  () => drawing = false);
-  document.addEventListener('touchend', () => drawing = false);
+  document.addEventListener('mouseup',  () => { if (drawing) { drawing = false; checkReveal(true); } });
+  document.addEventListener('touchend', () => { if (drawing) { drawing = false; checkReveal(true); } });
 
   if (alreadyPlayed && botAction) {
     // Show "already played" note inside card
@@ -837,15 +923,16 @@ const BOT_START_URL = BOT_URL + '?start=site5';
     slide.addEventListener('click', () => handleSlide(slideKeys[i]));
   });
 
-  // Show/hide on scroll — on service pages show after any scroll, on main after hero
+  // Show/hide on scroll — cached hero & rAF-throttled
+  const heroEl = document.querySelector('.hero');
+  let fnavRaf = null;
   function updateVisibility() {
-    const hero = document.querySelector('.hero');
-    if (hero) {
-      fnav.classList.toggle('is-visible', window.scrollY > hero.offsetHeight * 0.6);
-    } else {
-      // Service pages — show after scrolling 80px
-      fnav.classList.toggle('is-visible', window.scrollY > 80);
-    }
+    if (fnavRaf) return;
+    fnavRaf = requestAnimationFrame(() => {
+      fnavRaf = null;
+      const threshold = heroEl ? heroEl.offsetHeight * 0.6 : 80;
+      fnav.classList.toggle('is-visible', window.scrollY > threshold);
+    });
   }
   window.addEventListener('scroll', updateVisibility, { passive: true });
   updateVisibility();
@@ -919,28 +1006,37 @@ const BOT_START_URL = BOT_URL + '?start=site5';
   });
 })();
 
-/* ── Lottery rays — yellow ── */
+/* ── Lottery rays — yellow (runs only when visible in viewport) ── */
 (function() {
   const canvas = document.getElementById('lotRaysCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const RAY_COUNT = 18;
-  let t = 0;
-  let lastTs = 0;
+  let t = 0, lastTs = 0, rafId = null, isVisible = false;
+  let w = 0, h = 0;
+
+  function syncSize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = canvas.offsetWidth || 0;
+    h = canvas.offsetHeight || 0;
+    if (!w || !h) return;
+    const tw = Math.round(w * dpr), th = Math.round(h * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
 
   function draw(ts) {
-    const dt = Math.min(ts - lastTs, 50);
+    rafId = null;
+    if (!isVisible || document.hidden) return;
+    const dt = lastTs ? Math.min(ts - lastTs, 50) : 16;
     lastTs = ts;
     t += dt * 0.001;
 
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.offsetWidth, h = canvas.offsetHeight;
-    if (!w || !h) { requestAnimationFrame(draw); return; }
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width  = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.scale(dpr, dpr);
-    }
+    if (!w || !h) syncSize();
+    if (!w || !h) { rafId = requestAnimationFrame(draw); return; }
     ctx.clearRect(0, 0, w, h);
 
     const cx = w / 2, cy = h / 2;
@@ -973,9 +1069,28 @@ const BOT_START_URL = BOT_URL + '?start=site5';
       ctx.fillStyle = grad;
       ctx.fill();
     }
-    requestAnimationFrame(draw);
+    rafId = requestAnimationFrame(draw);
   }
-  requestAnimationFrame(draw);
+
+  function start() {
+    if (!rafId && isVisible && !document.hidden) { lastTs = 0; rafId = requestAnimationFrame(draw); }
+  }
+  function stop() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      isVisible = entries[0].isIntersecting;
+      if (isVisible) { syncSize(); start(); } else { stop(); }
+    }, { rootMargin: '100px' }).observe(canvas);
+  } else {
+    isVisible = true;
+    syncSize();
+    start();
+  }
+  if ('ResizeObserver' in window) new ResizeObserver(syncSize).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
 })();
 document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
   // All booking/purchase buttons now use unified bot with site5 discount
@@ -1175,9 +1290,12 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
     window.addEventListener('load', () => setTimeout(applyFixes, 100));
   }
   
-  // Also apply on window resize (orientation change)
+  // Only re-apply on actual width/orientation change (ignore mobile address-bar height resize)
+  let lastW = window.innerWidth;
   let resizeTimer;
   window.addEventListener('resize', () => {
+    if (window.innerWidth === lastW) return;
+    lastW = window.innerWidth;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(applyFixes, 250);
   });
@@ -1483,11 +1601,11 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
 
 
 /* ══════════════════════════════════════════════
-   CONFETTI EXPLOSION (синхронно з вильотом карток)
+   CONFETTI EXPLOSION (Canvas 2D — 60 FPS on mobile)
 ══════════════════════════════════════════════ */
 (function() {
   const PALETTE = ['#42A5F5', '#F05537', '#FBC02D', '#8DC68F', '#797A9E', '#F4B3A8'];
-  
+
   function createRng(seed) {
     let s = seed % 2147483647;
     if (s <= 0) s += 2147483646;
@@ -1497,203 +1615,161 @@ document.querySelectorAll('.cert-buy-btn, .svc-book-btn').forEach(btn => {
     };
   }
 
-  function computeBallisticKeyframes(name, params) {
-    const {vx0, vy0, drag, vTerminal, swayAmp, swayFreq, swayPhase, rotSpeed, rot0, flipFreq, flipPhase, maxOp, totalTime, isMobile} = params;
-    // Меньше шагов на mobile для производительности
-    const steps = isMobile ? 12 : 22;
-    const subSteps = isMobile ? 3 : 6;
-    const dtTotal = totalTime / steps;
-    const dtSub = dtTotal / subSteps;
-
-    let t = 0, x = 0, y = 0;
-    let frames = [];
-
-    for (let i = 0; i <= steps; i++) {
-      const pct = ((i / steps) * 100).toFixed(1).replace(/\.0$/, '');
-      const rot = (rot0 + rotSpeed * t).toFixed(1);
-      const scaleIntro = i === 0 ? 0.2 : Math.min(1, 0.2 + (t / 0.14) * 0.8);
-      const sy = (Math.cos(flipFreq * t + flipPhase) * scaleIntro).toFixed(3);
-      const sx = scaleIntro.toFixed(3);
-
-      let opacity = maxOp;
-      if (i === 0) opacity = 0;
-      else if (t < 0.08) opacity = +(maxOp * (t / 0.08)).toFixed(2);
-      else if (i === steps) opacity = 0;
-
-      frames.push(`  ${pct}% { opacity: ${opacity}; transform: translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${rot}deg) scale(${sx}, ${sy}); }`);
-
-      if (i < steps) {
-        for (let s = 0; s < subSteps; s++) {
-          const tMid = t + dtSub * 0.5;
-          const decay = Math.exp(-drag * tMid);
-          const vx = vx0 * decay + swayAmp * Math.sin(swayFreq * tMid + swayPhase);
-          const vy = (vy0 - vTerminal) * decay + vTerminal;
-          x += vx * dtSub;
-          y += vy * dtSub;
-          t += dtSub;
-        }
-      }
+  function shouldShowConfetti() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
     }
-    return `@keyframes ${name} {\n${frames.join('\n')}\n}`;
+    const referrer = document.referrer;
+    if (!referrer) {
+      sessionStorage.removeItem('confettiPlayed');
+      return true;
+    }
+    try {
+      const referrerURL = new URL(referrer);
+      if (referrerURL.hostname === window.location.hostname) return false;
+      sessionStorage.removeItem('confettiPlayed');
+      return true;
+    } catch {
+      sessionStorage.removeItem('confettiPlayed');
+      return true;
+    }
   }
 
-  function generateConfetti() {
+  function createParticles(vw, vh, isMobile) {
     const rng = createRng(42077);
-    const vw = Math.max(window.innerWidth, 375);
-    const vh = Math.max(window.innerHeight, 667);
-    const originX = vw / 2;
-    const originY = vh / 2;
-    
-    // Агрессивная оптимизация для mobile
-    const isMobile = window.innerWidth < 768;
-    const countMultiplier = isMobile ? 0.25 : 1; // Ещё меньше частиц на mobile (75% меньше)
-    const useBlur = !isMobile; // Отключаем blur на mobile полностью
-
+    const mult = isMobile ? 0.45 : 1;
     const layers = [
-      {id: 'layer-far-bg', filter: useBlur ? 'url(#dof-bg)' : '', count: Math.round(42 * countMultiplier), wRange: [13, 21], ratioRange: [1.75, 2.3], speedRange: [950, 2150], dragRange: [2.7, 3.4], vTermRange: [340, 440], swayRange: [18, 42], opacity: useBlur ? 0.65 : 0.5},
-      {id: 'layer-mid-sharp', filter: useBlur ? 'url(#dof-mid)' : '', count: Math.round(66 * countMultiplier), wRange: [18, 46], ratioRange: [1.8, 2.45], speedRange: [1150, 2750], dragRange: [2.3, 3.0], vTermRange: [440, 580], swayRange: [25, 58], opacity: 0.98},
-      {id: 'layer-foreground-bokeh', filter: useBlur ? 'url(#dof-fg)' : '', count: Math.round(18 * countMultiplier), wRange: [88, 134], ratioRange: [1.8, 2.25], speedRange: [1450, 2950], dragRange: [1.95, 2.55], vTermRange: [560, 740], swayRange: [20, 48], opacity: useBlur ? 0.85 : 0.7}
+      { count: Math.round(36 * mult), wRange: [10, 18], ratioRange: [1.7, 2.2], speedRange: [850, 1850], dragRange: [2.7, 3.4], vTermRange: [300, 420], swayRange: [18, 40], opacity: 0.6 },
+      { count: Math.round(58 * mult), wRange: [14, 34], ratioRange: [1.8, 2.4], speedRange: [1050, 2450], dragRange: [2.3, 3.0], vTermRange: [400, 540], swayRange: [24, 52], opacity: 0.96 },
+      { count: Math.round(14 * mult), wRange: [42, 72], ratioRange: [1.8, 2.2], speedRange: [1300, 2650], dragRange: [1.95, 2.55], vTermRange: [520, 680], swayRange: [20, 44], opacity: 0.78 },
     ];
 
-    let groupsMarkup = '';
-    let keyframesList = [];
-    let particleIndex = 0;
+    const particles = [];
+    const ox = vw / 2;
+    const oy = vh / 2;
 
     layers.forEach((layer) => {
-      let rects = '';
       for (let i = 0; i < layer.count; i++) {
-        particleIndex++;
-        const animName = `cb-${particleIndex}`;
         const color = PALETTE[Math.floor(rng() * PALETTE.length)];
-        const width = Math.round(layer.wRange[0] + rng() * (layer.wRange[1] - layer.wRange[0]));
-        const ratio = layer.ratioRange[0] + rng() * (layer.ratioRange[1] - layer.ratioRange[0]);
-        const height = Math.round(width * ratio);
+        const w = layer.wRange[0] + rng() * (layer.wRange[1] - layer.wRange[0]);
+        const h = w * (layer.ratioRange[0] + rng() * (layer.ratioRange[1] - layer.ratioRange[0]));
 
         const baseAngle = (i / layer.count) * Math.PI * 2;
-        const jitterAngle = (rng() - 0.5) * ((Math.PI * 2) / layer.count) * 0.85;
-        const angle = baseAngle + jitterAngle;
+        const angle = baseAngle + (rng() - 0.5) * ((Math.PI * 2) / layer.count) * 0.85;
+        const speed = layer.speedRange[0] + (0.25 + Math.pow(rng(), 0.72) * 0.75) * (layer.speedRange[1] - layer.speedRange[0]);
 
-        const radialFactor = 0.25 + Math.pow(rng(), 0.72) * 0.75;
-        const speed = layer.speedRange[0] + radialFactor * (layer.speedRange[1] - layer.speedRange[0]);
-        const vx0 = Math.cos(angle) * speed;
-        const vy0 = Math.sin(angle) * speed - (Math.sin(angle) < 0 ? 180 : 0);
+        particles.push({
+          x: ox,
+          y: oy,
+          w,
+          h,
+          color,
+          vx0: Math.cos(angle) * speed,
+          vy0: Math.sin(angle) * speed - (Math.sin(angle) < 0 ? 180 : 0),
+          drag: layer.dragRange[0] + rng() * (layer.dragRange[1] - layer.dragRange[0]),
+          vTerminal: layer.vTermRange[0] + rng() * (layer.vTermRange[1] - layer.vTermRange[0]),
+          swayAmp: layer.swayRange[0] + rng() * (layer.swayRange[1] - layer.swayRange[0]),
+          swayFreq: 2.6 + rng() * 2.4,
+          swayPhase: rng() * Math.PI * 2,
+          rot0: rng() * Math.PI * 2,
+          rotSpeed: (rng() > 0.5 ? 1 : -1) * (2.8 + rng() * 4.5),
+          flipFreq: 4.5 + rng() * 5.0,
+          flipPhase: rng() * Math.PI * 2,
+          maxOp: layer.opacity,
+          dur: 1.6 + rng() * 0.6,
+        });
+      }
+    });
+    return particles;
+  }
 
-        const drag = layer.dragRange[0] + rng() * (layer.dragRange[1] - layer.dragRange[0]);
-        const vTerminal = layer.vTermRange[0] + rng() * (layer.vTermRange[1] - layer.vTermRange[0]);
-        const swayAmp = layer.swayRange[0] + rng() * (layer.swayRange[1] - layer.swayRange[0]);
-        const swayFreq = 2.6 + rng() * 2.4;
-        const swayPhase = rng() * Math.PI * 2;
+  function playCanvasConfetti(stageEl) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw < 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
 
-        const rot0 = Math.round(rng() * 360);
-        const rotSpeed = (rng() > 0.5 ? 1 : -1) * (160 + rng() * 260);
-        const flipFreq = 4.5 + rng() * 5.0;
-        const flipPhase = rng() * Math.PI * 2;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const impulseOffset = (vy0 - vTerminal) / drag;
-        const targetDy = vh * 0.6;
-        const exactDuration = Math.max(2.1, (targetDy - impulseOffset) / vTerminal) / 2;
-        const durStr = exactDuration.toFixed(2);
+    stageEl.innerHTML = '';
+    stageEl.appendChild(canvas);
+    stageEl.style.opacity = '1';
+    stageEl.classList.add('is-playing');
 
-        const kfCss = computeBallisticKeyframes(animName, {vx0, vy0, drag, vTerminal, swayAmp, swayFreq, swayPhase, rotSpeed, rot0, flipFreq, flipPhase, maxOp: layer.opacity, totalTime: exactDuration, isMobile});
-        keyframesList.push(kfCss);
+    const particles = createParticles(vw, vh, isMobile);
+    const startTs = performance.now();
+    let prevTs = startTs;
+    const MAX_DURATION = 2.3;
 
-        const x = originX - Math.round(width / 2);
-        const y = originY - Math.round(height / 2);
+    function frame(now) {
+      const elapsed = (now - startTs) / 1000;
+      const dt = Math.min((now - prevTs) / 1000, 0.05);
+      prevTs = now;
 
-        rects += `      <rect class="confetti-piece" x="${x}" y="${y}" width="${width}" height="${height}" rx="1.5" fill="${color}" style="--anim-name:${animName};--dur:${durStr}s;" />\n`;
+      if (elapsed >= MAX_DURATION) {
+        ctx.clearRect(0, 0, vw, vh);
+        stageEl.classList.remove('is-playing');
+        stageEl.style.opacity = '0';
+        stageEl.innerHTML = '';
+        return;
       }
 
-      const filterAttr = layer.filter ? ` filter="${layer.filter}"` : '';
-      groupsMarkup += `    <g id="${layer.id}"${filterAttr}>\n${rects}    </g>\n`;
-    });
+      ctx.clearRect(0, 0, vw, vh);
 
-    // Генерируем фильтры только если нужны (desktop)
-    const filtersMarkup = useBlur 
-      ? `<filter id="dof-bg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" /></filter>
-    <filter id="dof-mid" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.6" /></filter>
-    <filter id="dof-fg" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="13" /></filter>`
-      : '';
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (elapsed >= p.dur) continue;
 
-    const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="xMidYMid slice" class="confetti-svg">
-  <defs>
-    ${filtersMarkup}
-  </defs>
-${groupsMarkup}</svg>`;
+        const decay = Math.exp(-p.drag * elapsed);
+        const vx = p.vx0 * decay + p.swayAmp * Math.sin(p.swayFreq * elapsed + p.swayPhase);
+        const vy = (p.vy0 - p.vTerminal) * decay + p.vTerminal;
+        p.x += vx * dt;
+        p.y += vy * dt;
 
-    return { svgMarkup, keyframesCss: keyframesList.join('\n') };
+        const scaleIntro = Math.min(1, 0.2 + (elapsed / 0.14) * 0.8);
+        const sy = Math.cos(p.flipFreq * elapsed + p.flipPhase) * scaleIntro;
+
+        let alpha = p.maxOp;
+        if (elapsed < 0.08) alpha = p.maxOp * (elapsed / 0.08);
+        else if (elapsed > p.dur - 0.35) alpha = p.maxOp * Math.max(0, (p.dur - elapsed) / 0.35);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot0 + p.rotSpeed * elapsed);
+        ctx.scale(scaleIntro, sy);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+        ctx.restore();
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
   }
 
   function initConfetti() {
     const stageEl = document.getElementById('confettiStage');
     const keyframesEl = document.getElementById('confettiKeyframes');
-    
-    if (!stageEl || !keyframesEl) return;
+    if (keyframesEl) keyframesEl.textContent = '';
+    if (!stageEl) return;
 
-    const { svgMarkup, keyframesCss } = generateConfetti();
-    keyframesEl.textContent = keyframesCss;
-    stageEl.innerHTML = svgMarkup;
+    let hasPlayed = false;
 
-    let hasPlayed = false; // Прапорець щоб конфетті запустилось тільки один раз
-
-    // Перевіряємо чи це прямий заход або рефреш (не перехід з іншої сторінки сайту)
-    function shouldShowConfetti() {
-      const referrer = document.referrer;
-      
-      // Немає referrer = прямий заход або refresh - показуємо конфетті
-      if (!referrer) {
-        sessionStorage.removeItem('confettiPlayed');
-        return true;
-      }
-      
-      // Є referrer - перевіряємо чи це з іншого сайту
-      try {
-        const referrerURL = new URL(referrer);
-        const currentHost = window.location.hostname;
-        
-        // Якщо referrer з того ж домену - це внутрішній перехід, НЕ ПОКАЗУЄМО
-        if (referrerURL.hostname === currentHost) {
-          console.log('Internal navigation from', referrerURL.pathname, '- skipping confetti');
-          return false;
-        }
-        
-        // Якщо з іншого домену - показуємо конфетті
-        sessionStorage.removeItem('confettiPlayed');
-        return true;
-      } catch {
-        // Якщо не вдалося розпарсити - вважаємо прямим заходом
-        sessionStorage.removeItem('confettiPlayed');
-        return true;
-      }
-    }
-
-    // Запускаємо confetti синхронно з карточками (0.6s delay після hero-ready)
     document.body.addEventListener('heroReady', () => {
-      if (hasPlayed) return; // Якщо вже грало на цій сторінці - не запускаємо знову
-      
-      // Safety check: ensure loader is completely removed from DOM before showing confetti
+      if (hasPlayed) return;
       const loader = document.getElementById('siteLoader');
-      if (loader && loader.parentNode) {
-        console.warn('Loader still in DOM, waiting before confetti');
-        return;
-      }
-      
-      // Перевіряємо чи треба показувати конфетті
-      if (!shouldShowConfetti()) {
-        return;
-      }
-      
+      if (loader && loader.parentNode) return;
+      if (!shouldShowConfetti()) return;
+
       hasPlayed = true;
-      
-      setTimeout(() => {
-        stageEl.classList.add('is-playing');
-        // Прибираємо confetti через 2 секунди (вдвічі швидше)
-        setTimeout(() => {
-          stageEl.classList.remove('is-playing');
-          setTimeout(() => {
-            stageEl.style.opacity = '0';
-          }, 300);
-        }, 2000); // Було 4000, стало 2000
-      }, 600); // Синхронно з delay карточок
+      setTimeout(() => playCanvasConfetti(stageEl), 600);
     });
   }
 
@@ -1764,14 +1840,15 @@ ${groupsMarkup}</svg>`;
   // Свайп на мобильных
   track.addEventListener('touchstart', (e) => {
     startX = e.touches[0].clientX;
+    currentX = startX;
     isDragging = true;
     clearInterval(autoplayInterval);
-  });
+  }, { passive: true });
   
   track.addEventListener('touchmove', (e) => {
     if (!isDragging) return;
     currentX = e.touches[0].clientX;
-  });
+  }, { passive: true });
   
   track.addEventListener('touchend', () => {
     if (!isDragging) return;
@@ -1793,6 +1870,7 @@ ${groupsMarkup}</svg>`;
   // Драг на десктопе
   track.addEventListener('mousedown', (e) => {
     startX = e.clientX;
+    currentX = startX;
     isDragging = true;
     track.style.cursor = 'grabbing';
     clearInterval(autoplayInterval);
